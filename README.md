@@ -1,8 +1,15 @@
 # nf-pindel
 
-cgpPindel tumour-normal indel calling as one Nextflow task. One process runs the
-full `pindel.pl`: input generation, pindel per contig, VCF conversion, merge and
-flagging. Flagging writes `<T>_vs_<N>.germline.bed`, which the Isabl Caveman app reads.
+cgpPindel tumour-normal indel calling, with one Nextflow task per contig:
+
+| Process | Tasks | Does |
+| --- | --- | --- |
+| `PINDEL_INPUT` | one per BAM | collects the candidate reads |
+| `PINDEL_CALL` | one per contig | runs pindel and converts the calls to VCF |
+| `PINDEL_MERGE_FLAG` | one | merges the contigs and flags the calls |
+
+Flagging writes `<T>_vs_<N>.germline.bed`, which the Isabl Caveman app reads. Contigs
+that match `--exclude` get no task, so use it to leave out decoys and unplaced contigs.
 
 The image is `ghcr.io/shahcompbio/cgppindel:3.11.1`, an unchanged copy of Sanger's
 `quay.io/wtsicgp/cgppindel:3.11.1` with the same manifest digest.
@@ -27,12 +34,14 @@ nextflow run shahcompbio/nf-pindel \
 `--filter <file>` overrides both. Pass booleans through `-params-file`: on the
 command line `--targeted false` arrives as a string, which counts as true.
 
-The task asks for 16 cpus and 160 GB, doubled on the one retry after a kill.
-Override `params.cpus` and `params.memory_gb` from a `-config` file. Reports go to
-`<outdir>/pipeline_info/`.
+pindel holds every candidate read of a contig in memory, so each `PINDEL_CALL` task asks
+for `params.call_base_gb` (8) plus `params.call_gb_per_reads_gb` (35) for each GB of that
+contig's compressed reads. A task killed for memory is retried up to twice, with double
+the memory each time. Override these, `params.input_cpus`, `params.input_memory_gb` or
+`params.merge_memory_gb` from a `-config` file. Reports go to `<outdir>/pipeline_info/`.
 
 Outputs land in `--outdir`: the flagged VCF with index, `_mt` and `_wt` BAMs with
 indexes, and the germline BED.
 
-Before this rewrite the repo held an nf-core template with a per-contig scatter; it is
-in the git history before the `single-process` branch.
+Versions 1.0.0 to 1.1.1 ran every contig in one task, sized by `params.cpus` and
+`params.memory_gb`. Those two parameters no longer exist.
